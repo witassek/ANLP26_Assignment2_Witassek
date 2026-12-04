@@ -15,7 +15,7 @@ python -m pip install numpy
 python -m pip install notebook matplotlib
 ```
 
-## Project files
+## Project Files
 
 | Path | Purpose                                                                                                                   |
 |---|---------------------------------------------------------------------------------------------------------------------------|
@@ -34,7 +34,7 @@ python -m pip install notebook matplotlib
 
 Run the following commands from the project directory containing `assignment2.py`, `data/` and `model/`.
 
-### Full-batch evaluation and training
+### Full-Batch Evaluation and Training
 
 Measure the accuracy of the initial network:
 
@@ -50,7 +50,7 @@ python assignment2.py --train
 
 Both commands write `batch_accuracy.csv`. If running both, run the initial evaluation first so the final file includes both measurements.
 
-### Mini-batch and stochastic gradient descent
+### Mini-Batch and Stochastic Gradient Descent
 
 Run both bonus configurations with batch sizes 64 and 1 for 1,000 epochs, each at a learning rate of 0.005:
 
@@ -58,7 +58,7 @@ Run both bonus configurations with batch sizes 64 and 1 for 1,000 epochs, each a
 python assignment2.py --train --minibatch
 ```
 
-### Notebook and figures
+### Notebook and Figures
 
 Open the notebook from the project directory:
 
@@ -66,7 +66,7 @@ Open the notebook from the project directory:
 jupyter notebook activation_functions_witassek.ipynb
 ```
 
-## Output files
+## Output Files
 
 | File | Contents |
 |---|---|
@@ -80,7 +80,7 @@ jupyter notebook activation_functions_witassek.ipynb
 
 The generated file `minibatch_training_loss_1.csv` (about 33 MB) is too large for GitHub's 25 MiB browser upload limit.
 
-## Model configurations
+## Model Configurations
 
 The network uses counts of whitespace-separated tokens, with tokens occurring once pooled under `<UNK>`. It has 150 ReLU hidden neurons and a softmax output over seven intents. Both weight matrices and bias vectors are initialized from a uniform distribution between -1 and 1 using seed 1.
 
