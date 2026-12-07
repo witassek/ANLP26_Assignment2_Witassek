@@ -1,0 +1,4 @@
+stage,batch_size,accuracy
+initial_accuracy,,0.138
+trained_accuracy,64,0.996
+trained_accuracy,1,0.999
