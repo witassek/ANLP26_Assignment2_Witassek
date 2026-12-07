@@ -1,7 +1,7 @@
 import numpy as np
 import numpy.typing as npt
 
-from model.model_utils import softmax, relu, relu_prime
+from model.model_utils import softmax, relu, relu_prime, sigmoid, sigmoid_prime
 from typing import Tuple, cast
 
 
@@ -11,7 +11,8 @@ class NeuralNetwork(object):
         input_size: int,
         hidden_size: int, 
         num_classes: int,
-        seed: int = 1
+        seed: int = 1,
+        activation: str = "relu"
     ):
         """
         Initialize neural network's weights and biases.
@@ -26,6 +27,11 @@ class NeuralNetwork(object):
         # initialize one weight matrix and one bias vector for each of the two transitions:
         # vocabulary features -> hidden neurons -> intent scores;
         # draw a separate initial value (1, -1) for each connection weight and each bias
+
+        # store the selected hidden activation and its matching derivative;
+        # forward uses the activation and backward uses the derivative of that same function
+        self.activation, self.activation_prime = {"relu": (relu, relu_prime),
+                                                  "sigmoid": (sigmoid, sigmoid_prime)}[activation]
 
         # W1 has one row per hidden neuron and one column per vocabulary feature;
         # each entry is the weight used in the forward pass to scale
@@ -51,7 +57,7 @@ class NeuralNetwork(object):
         Forward pass with X as input matrix, returning the model prediction
         Y_hat.
         """
-        ######################### STUDENT SOLUTION #########################
+        ######################### STUDENT SOLUTION ########################
         # X has vocabulary features as rows and sentences as columns;
         # each entry counts occurrences of its row feature per column / sentence
 
@@ -61,9 +67,10 @@ class NeuralNetwork(object):
         # the H x M matrix of hidden pre-activations
         self.z1 = self.W1 @ X + self.b1
 
-        # apply ReLU to each pre-activation to obtain the corresponding activations
-        # both arrays a1 and z1 are retained for backpropagation
-        self.a1 = relu(self.z1)
+        # apply the selected hidden activation to each pre-activation in z1 to obtain the corresponding activations;
+        # store the result in a1 at the same neuron and sentence position;
+        # retain both arrays for backpropagation
+        self.a1 = self.activation(self.z1)
 
         # multiply each row of W2 by each sentence column of a1 and sum the products;
         # each sum combines the weighted hidden activations for one intent and sentence;
@@ -87,12 +94,12 @@ class NeuralNetwork(object):
         probabilities = np.asarray(self.forward(X))
         # select one intent per sentence by finding the row index of the highest probability in each sentence column
         predicted_rows = np.argmax(probabilities, axis=0)
-        # arrange the possible intent indices in a column and compare each index
-        # with the selected intent index for every sentence;
-        # assign 1 where the indices match and 0 to all other intents
+        # one column of intent row indices for comparison against all sentence predictions
         intent_rows = np.arange(probabilities.shape[0]).reshape(-1, 1)
+        # broadcast the row indices against the selected intent per sentence;
+        # convert each match to 1 and every other entry to 0
         predictions = (intent_rows == predicted_rows).astype(np.float64)
-        # return the resulting one-hot predictions in the same intent and sentence order as Y;
+        # one-hot prediction matrix in the same intent and sentence order as Y;
         # prediction column -> 1 (selected / predicted intent), Y column -> 1 reference intent
         return predictions
         ######################################################################
@@ -100,7 +107,8 @@ class NeuralNetwork(object):
     def backward(
         self, 
         X: npt.ArrayLike, 
-        Y: npt.ArrayLike
+        Y: npt.ArrayLike,
+        probabilities: npt.ArrayLike | None = None
     ) -> Tuple[npt.ArrayLike, npt.ArrayLike, npt.ArrayLike, npt.ArrayLike]:
         """
         Backpropagation algorithm.
@@ -110,9 +118,16 @@ class NeuralNetwork(object):
         # run forward pass: X -> hidden layer -> intent output;
         # W1, b1: vocabulary counts -> hidden pre-activation z1;
         # ReLU (keeps positive values, else 0): z1 -> a1;
+        # sigmoid (maps negative values below 0.5, zero to 0.5 and positive values above 0.5): z1 -> a1;
         # W2, b2: a1 -> intent scores (with: softmax(scores) -> probabilities)
         X = np.asarray(X)
-        probabilities = np.asarray(self.forward(X))
+
+        # compute the intent probabilities if the caller has not already run forward on this batch;
+        # when supplied, probabilities and the stored z1 and a1 must come from the same
+        # forward pass on X with the current weights and biases
+        if probabilities is None:
+            probabilities = self.forward(X)
+        probabilities = np.asarray(probabilities)
         hidden_activations = np.asarray(self.a1)
 
         # cross-entropy penalizes low probability for the reference intent;
@@ -128,12 +143,15 @@ class NeuralNetwork(object):
         # gives the loss gradient for one hidden neuron activation (row) in one sentence (column)
         activation_gradients = self.W2.T @ output_gradients
 
-        # multiply each gradient with respect to activation a1 by ReLU
-        # derivative at the corresponding pre-activation z1;
+        # multiply each gradient with respect to activation a1 by the function derivative
+        # at the corresponding pre-activation z1;
         # this gives the gradient with respect to z1 for the same neuron and sentence;
-        # derivative of 1 -> keep the gradient unchanged;
-        # derivative of 0 -> set the gradient to 0
-        hidden_gradients = activation_gradients * np.asarray(relu_prime(self.z1))
+        # ReLU derivative of 1 -> keep the gradient unchanged;
+        # ReLU derivative of 0 -> set the gradient to 0
+        # sigmoid derivative of a1 * (1 - a1) -> scale the gradient by the local slope;
+        # as a1 approaches either 0 or 1, one factor in this product approaches 0,
+        # so a progressively smaller fraction of the gradient is passed on
+        hidden_gradients = activation_gradients * np.asarray(self.activation_prime(self.z1))
 
         # W2 stores the weights connecting hidden neurons to intent scores;
         # each row corresponds to an intent, each column to a hidden neuron;
@@ -178,7 +196,6 @@ def compute_loss(pred: npt.ArrayLike, truth: npt.ArrayLike) -> float:
     # truth is the one-hit reference matrix Y, with 1 in the reference intent row for each sentence column (,else 0)
     probabilities = np.asarray(pred, dtype=np.float64)
     targets = np.asarray(truth)
-
     # select corresponding intent row and sentence column in pred (foward prob) through the reference matrix
     # to obtain the probability of the reference per sentence
     reference_probabilities = probabilities[targets == 1]
